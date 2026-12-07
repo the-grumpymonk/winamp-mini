@@ -1,0 +1,8 @@
+#!/bin/bash
+# Show Spotify. Since Spotify now opens as a normal window (not parked on a
+# hidden scratchpad), this focuses it if it's running, or starts it if it isn't.
+if pgrep -x spotify >/dev/null; then
+  hyprctl dispatch 'hl.dsp.window.focus({ window = "class:Spotify" })' >/dev/null 2>&1
+else
+  setsid uwsm-app -- /usr/bin/spotify >/dev/null 2>&1 &
+fi

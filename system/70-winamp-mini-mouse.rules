@@ -1,0 +1,6 @@
+# winamp-mini: let the logged-in desktop user read MOUSE and TOUCHPAD events (button clicks),
+# so the mini player can hide only when you click on the laptop screen.
+# Keyboards are excluded on purpose (no keystrokes readable). "uaccess" = only the user
+# sitting at the active session gets access, via an ACL; nothing changes for other users.
+SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_INPUT_KEYBOARD}!="1", ENV{ID_INPUT_MOUSE}=="1", TAG+="uaccess"
+SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_INPUT_KEYBOARD}!="1", ENV{ID_INPUT_TOUCHPAD}=="1", TAG+="uaccess"

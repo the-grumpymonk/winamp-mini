@@ -1,0 +1,143 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Visualizer</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'">
+<style>
+  /* Colors follow the active Webamp skin's playlist colors, same idea as the music browser. */
+  :root { --fg:#00ff00; --cur:#ffffff; --bg:#000000; --sel:#0000c6; --font:Arial;
+          --frame1:#3a3a52; --frame2:#20202e; --hi:#5a5a7a; --lo:#101018; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; background:var(--frame2); color:var(--fg); overflow:hidden;
+    font: 11px var(--font), "Tahoma", sans-serif; user-select:none; }
+  #frame { position:absolute; inset:0; display:flex; flex-direction:column; border:2px solid;
+    border-color:var(--hi) var(--lo) var(--lo) var(--hi);
+    background:linear-gradient(var(--frame1), var(--frame2)); padding:0 6px 6px; }
+  #titlebar { height:16px; display:flex; align-items:center; gap:6px; -webkit-app-region:drag; margin:2px 0 4px; }
+  #titlebar .stripes { flex:1; height:8px; background:repeating-linear-gradient(transparent 0 1px, #c0b060 1px 2px, transparent 2px 3px); opacity:.6; }
+  #titlebar .t { color:#e8e0b0; letter-spacing:2px; font: bold 9px "Tahoma", sans-serif; text-transform:uppercase; }
+  #closeX { -webkit-app-region:no-drag; width:11px; height:11px; border:1px solid; border-color:var(--hi) var(--lo) var(--lo) var(--hi); background:var(--frame1);
+    color:#e8e0b0; font:bold 8px sans-serif; line-height:8px; text-align:center; cursor:pointer; padding:0; }
+  .row { display:flex; gap:6px; align-items:center; margin-bottom:4px; flex-wrap:wrap; }
+  .lbl { color:#e8e0b0; }
+  label.opt { display:flex; align-items:center; gap:3px; color:var(--fg); cursor:pointer; white-space:nowrap; }
+  input[type=text], input[type=number], select {
+    background:var(--bg); color:var(--fg); border:1px solid; border-color:var(--lo) var(--hi) var(--hi) var(--lo);
+    font:inherit; padding:3px 4px; outline:none; caret-color:var(--cur);
+  }
+  input[type=text] { flex:1; min-width:80px; }
+  input[type=number] { width:52px; }
+  select { max-width:140px; }
+  button.w { background:linear-gradient(#5c5c78,#34344a); color:#e8e0b0; border:1px solid;
+    border-color:var(--hi) var(--lo) var(--lo) var(--hi);
+    font: bold 10px "Tahoma", sans-serif; padding:3px 8px; cursor:pointer; white-space:nowrap; }
+  button.w:active { border-color:var(--lo) var(--hi) var(--hi) var(--lo); }
+  button.w.on { background:linear-gradient(#6a6a40,#3a3a20); color:#ffff80; }
+  #list { flex:1; background:var(--bg); border:1px solid; border-color:var(--lo) var(--hi) var(--hi) var(--lo); overflow-y:auto; min-height:80px; }
+  #list::-webkit-scrollbar { width:10px; } #list::-webkit-scrollbar-thumb { background:var(--frame1); border:1px solid var(--hi); }
+  .hdr { color:var(--cur); background:color-mix(in srgb, var(--fg) 15%, var(--bg)); padding:2px 4px; font-weight:bold; position:sticky; top:0; }
+  .item { display:flex; align-items:center; gap:4px; padding:1px 4px; height:18px; cursor:default; }
+  .item:hover { background:color-mix(in srgb, var(--sel) 45%, var(--bg)); }
+  .item.current { background:var(--sel); color:var(--cur); }
+  .star { width:14px; text-align:center; color:#c0c040; cursor:pointer; flex:none; }
+  .item.fav .star { color:#ffe14a; }
+  .name { flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .pack { opacity:.55; flex:none; }
+  #status { height:16px; margin-top:4px; color:#e8e0b0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #empty { padding:16px; line-height:1.5; }
+  #classicOpts { border:1px solid; border-color:var(--lo) var(--hi) var(--hi) var(--lo); background:var(--bg); padding:4px 6px 2px; margin-bottom:4px; }
+  #classicOpts .row { margin-bottom:3px; }
+  #classicOpts input[type=range] { width:120px; height:14px; vertical-align:middle; accent-color:var(--cur, #ffe28a); flex:1; min-width:100px; }
+  #classicOpts .val { min-width:3.6em; color:var(--fg); }
+  .falloff-legend { width:100%; font-size:8px; color:#e8e0b0; opacity:.7; position:relative; height:12px; margin:-1px 0 2px 0; }
+  .falloff-legend span { position:absolute; transform:translateX(-50%); white-space:nowrap; }
+  .quiet { opacity:.7; }
+</style>
+</head>
+<body>
+<div id="frame">
+  <div id="titlebar"><span class="stripes"></span><span class="t">Visualizer</span><span class="stripes"></span><button id="closeX" title="Close (Esc)">x</button></div>
+
+  <div class="row" id="types">
+    <span class="lbl">Type:</span>
+    <label class="opt"><input type="radio" name="type" value="milkdrop"> Milkdrop</label>
+    <label class="opt"><input type="radio" name="type" value="spectrum"> Spectrum Analyzer</label>
+    <label class="opt"><input type="radio" name="type" value="oscilloscope"> Oscilloscope</label>
+  </div>
+
+  <div id="classicOpts" style="display:none">
+    <div class="row" id="saOpts">
+      <span class="lbl">Style:</span>
+      <label class="opt"><input type="radio" name="coloring" value="normal"> Normal</label>
+      <label class="opt"><input type="radio" name="coloring" value="fire"> Fire</label>
+      <label class="opt"><input type="radio" name="coloring" value="line"> Line</label>
+      <span class="lbl" style="margin-left:8px">Bars:</span>
+      <label class="opt"><input type="radio" name="bandwidth" value="wide"> Thick</label>
+      <label class="opt"><input type="radio" name="bandwidth" value="thin"> Thin</label>
+      <label class="opt"><input type="checkbox" id="peaks"> Peaks</label>
+    </div>
+    <div class="row" id="saGain">
+      <span class="lbl">Sensitivity</span>
+      <input id="sensitivity" type="range" min="0.5" max="4" step="0.1" value="1.8" title="Visual bar height only — does not change volume">
+      <span class="val" id="sensitivityVal">1.8×</span>
+      <label class="opt" title="Normalize bar height to recent loudness"><input type="checkbox" id="autoGain"> Auto-gain</label>
+    </div>
+    <div id="saFalloffs">
+      <div class="row">
+        <span class="lbl">Analyzer falloff</span>
+        <input id="saFalloff" type="range" min="0" max="100" step="1" list="falloffTicks" title="Time for a full bar to drift down. Left is slower than Winamp Slowest (~2s). Marks: Slowest, Slow, Normal, Fast, Fastest.">
+        <span class="val" id="saFalloffVal">1.6s</span>
+      </div>
+      <div class="row">
+        <span class="lbl">Peak falloff</span>
+        <input id="saPeakFalloff" type="range" min="0" max="100" step="1" list="falloffTicks" title="Peaks hold briefly, then drift down. Same scale as analyzer falloff.">
+        <span class="val" id="saPeakFalloffVal">1.6s</span>
+      </div>
+      <div class="falloff-legend" id="falloffLegend"></div>
+      <datalist id="falloffTicks"></datalist>
+    </div>
+    <div class="row" id="oscOpts">
+      <span class="lbl">Oscilloscope style:</span>
+      <label class="opt"><input type="radio" name="oscStyle" value="dots"> Dots</label>
+      <label class="opt"><input type="radio" name="oscStyle" value="lines"> Lines</label>
+      <label class="opt"><input type="radio" name="oscStyle" value="solid"> Solid</label>
+      <span class="lbl" style="margin-left:8px">Scope smoothing</span>
+      <input id="oscSmooth" type="range" min="0" max="10" step="1" value="7" title="0 = raw, 10 = very calm">
+      <span class="val" id="oscSmoothVal">7</span>
+    </div>
+    <div class="row" id="pixelRow">
+      <label class="opt" title="Render at the original 76×16 and scale up with chunky pixels. Off = smooth full-window drawing."><input type="checkbox" id="pixel"> Pixel (original size)</label>
+    </div>
+  </div>
+
+  <div class="row" id="modes">
+    <span class="lbl">Mode:</span>
+    <label class="opt"><input type="radio" name="mode" value="locked"> Locked</label>
+    <label class="opt"><input type="radio" name="mode" value="favorites"> Cycle favorites</label>
+    <label class="opt"><input type="radio" name="mode" value="random"> Random all</label>
+    <span class="lbl" style="margin-left:8px">every</span>
+    <input id="interval" type="number" min="3" max="120" step="1" value="30" title="Seconds between auto-changes">
+    <span class="lbl">sec</span>
+  </div>
+
+  <div class="row">
+    <button class="w" id="lockBtn" title="Stay on the current preset">Lock current</button>
+    <button class="w" id="prevBtn" title="Previous preset ([)">&lt; Prev</button>
+    <button class="w" id="nextBtn" title="Next preset (])">Next &gt;</button>
+  </div>
+
+  <div class="row" id="filters">
+    <input id="q" type="text" placeholder="Search presets..." autofocus>
+    <select id="pack" title="Preset pack"><option value="">All packs</option></select>
+    <select id="author" title="Author"><option value="">All authors</option></select>
+    <label class="opt" title="Show only starred presets"><input type="checkbox" id="favsOnly"> ★ only</label>
+    <label class="opt quiet" title="Browse the full library. Random still cycles the 10 popular presets."><input type="checkbox" id="showAll"> Show all</label>
+  </div>
+
+  <div id="list"><div id="empty">Loading presets…</div></div>
+  <div id="status">L opens this picker · [ ] prev/next · right-click the Milkdrop window</div>
+</div>
+<script src="viz-picker.js"></script>
+</body>
+</html>

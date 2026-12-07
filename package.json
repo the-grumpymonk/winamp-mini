@@ -1,0 +1,21 @@
+{
+  "name": "winamp-mini",
+  "productName": "winamp-mini",
+  "desktopName": "winamp-mini.desktop",
+  "version": "1.0.0",
+  "description": "Classic-skin mini player for Spotify, built on the open-source Webamp project",
+  "main": "src/main.js",
+  "private": true,
+  "scripts": {
+    "build": "esbuild src/renderer.js --bundle --outfile=dist/renderer.bundle.js --format=iife --minify --sourcemap --log-level=warning",
+    "start": "npm run build && electron . --ozone-platform=wayland"
+  },
+  "dependencies": {
+    "butterchurn": "2.6.7",
+    "butterchurn-presets": "2.4.7",
+    "dbus-next": "^0.10.2",
+    "electron": "^44.9.0",
+    "esbuild": "^0.28.2",
+    "webamp": "^2.3.1"
+  }
+}

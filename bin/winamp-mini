@@ -1,0 +1,8 @@
+#!/bin/bash
+# Launch the mini player. Logs go to ~/.cache/winamp-mini/winamp-mini.log
+APP_DIR="$HOME/apps/winamp-mini"
+mkdir -p "$HOME/.cache/winamp-mini"
+cd "$APP_DIR" || exit 1
+exec "$APP_DIR/node_modules/electron/dist/electron" "$APP_DIR" "$@" \
+  --ozone-platform=wayland --class=winamp-mini \
+  >>"$HOME/.cache/winamp-mini/winamp-mini.log" 2>&1

@@ -1,0 +1,44 @@
+const { app, BrowserWindow } = require('electron'); const path = require('path');
+app.setPath('userData', path.join(__dirname, '.smoke-data'));
+app.whenReady().then(async () => {
+  const w = new BrowserWindow({ show: false, width: 640, height: 520, webPreferences: { preload: path.join(__dirname, 'mock-preload.js'), contextIsolation: true, sandbox: false } });
+  const errs = []; w.webContents.on('console-message', (e) => { if (/error|uncaught/i.test(e.message)) errs.push(e.message); });
+  await w.loadFile(path.join(__dirname, '../src/browser.html'));
+  const js = (c) => w.webContents.executeJavaScript(c);
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const vis = (id) => js(`getComputedStyle(document.getElementById('${id}')).display!=='none' && !document.getElementById('${id}').disabled`);
+  const shown = (id) => js(`document.getElementById('${id}').style.display!=='none'`);
+  const ok = (n, v) => console.log((v ? 'PASS ' : 'FAIL ') + n);
+  await js(`document.getElementById('plBtn').click()`); await wait(200);
+  ok('My Playlists shows manage row', await shown('manage'));
+  ok('New playlist visible, Remove hidden', (await shown('newPlBtn')) && !(await shown('rmBtn')));
+  ok('Edit disabled with nothing ticked', !(await vis('editPlBtn')));
+  await js(`document.querySelectorAll('.item input')[1].click()`); await wait(50);
+  ok('Edit+Delete enabled after ticking own playlist', (await vis('editPlBtn')) && (await vis('delPlBtn')));
+  await js(`document.querySelectorAll('.item input')[2].click()`); await wait(50);
+  await js(`document.getElementById('delPlBtn').click()`); await wait(100);
+  const body = await js(`document.getElementById('dlgBody').innerText`);
+  ok('Delete confirm names only own playlist + recover link', /Mine/.test(body) && !/Not mine/.test(body) && /recover-playlists/.test(body));
+  await js(`document.getElementById('dlgOk').click()`); await wait(200);
+  let calls = await js(`window.music._calls().map(c=>c[0]+':'+(c[1]||''))`);
+  ok('unfollow called once for own playlist', calls.filter((c) => c.startsWith('unfollow:')).length === 1);
+  await js(`document.getElementById('editPlBtn').click()`); // nothing ticked now -> noop
+  await js(`document.getElementById('newPlBtn').click()`); await wait(100);
+  await js(`document.getElementById('fName').value='zz';document.getElementById('fPub').checked=true;document.getElementById('dlgOk').click()`); await wait(200);
+  calls = await js(`JSON.stringify(window.music._calls().filter(c=>c[0]==='create'))`);
+  ok('create called with public option ' + calls, /"public":true/.test(calls));
+  // open own playlist
+  await js(`[...document.querySelectorAll('.item')].find(r=>/Mine/.test(r.innerText)).querySelector('.name').click()`); await wait(200);
+  ok('own playlist: Remove/Move shown, New hidden', (await shown('rmBtn')) && !(await shown('newPlBtn')));
+  await js(`document.querySelectorAll('.item input')[1].click()`); await wait(50);
+  await js(`document.getElementById('upBtn').click()`); await wait(200);
+  calls = await js(`JSON.stringify(window.music._calls().filter(c=>c[0]==='reorder'))`);
+  ok('move up => reorder(from 1, before 0) ' + calls, /,1,0\]/.test(calls));
+  await js(`document.getElementById('rmBtn').click()`); await wait(100); await js(`document.getElementById('dlgOk').click()`); await wait(200);
+  ok('remove called', (await js(`window.music._calls().some(c=>c[0]==='remove')`)));
+  await js(`document.getElementById('backBtn').click()`); await wait(200);
+  await js(`[...document.querySelectorAll('.item')].find(r=>/Not mine/.test(r.innerText)).querySelector('.name').click()`); await wait(200);
+  ok('not-own playlist: manage row hidden', !(await shown('manage')));
+  ok('no JS errors ' + JSON.stringify(errs), errs.length === 0);
+  app.quit();
+});

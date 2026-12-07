@@ -1,0 +1,85 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Skin Museum</title>
+<style>
+  body { margin: 0; font: 13px/1.4 system-ui, sans-serif; background: #1b1b2a; color: #ddd; }
+  header { position: sticky; top: 0; background: #23233a; padding: 10px; display: flex; gap: 8px; align-items: center; z-index: 1; }
+  input { flex: 1; padding: 6px 8px; background: #111; color: #0f0; border: 1px solid #555; font-family: monospace; }
+  button { padding: 6px 10px; background: #3a3a5a; color: #eee; border: 1px solid #666; cursor: pointer; }
+  button:hover { background: #4a4a7a; }
+  #status { padding: 6px 10px; color: #9c9; min-height: 18px; }
+  h3 { margin: 10px; color: #aaf; font-weight: 600; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: 10px; padding: 0 10px 10px; }
+  .card { background: #111; border: 1px solid #333; padding: 6px; cursor: pointer; text-align: center; }
+  .card:hover { border-color: #0f0; }
+  .card img { width: 100%; image-rendering: pixelated; display: block; aspect-ratio: 275/348; object-fit: cover; object-position: top; }
+  .card span { display: block; margin-top: 4px; font-size: 11px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  #local .card { padding: 8px; }
+</style>
+</head>
+<body>
+<header>
+  <input id="q" placeholder="Search 100,000+ skins (e.g. zelda, matrix, green)... empty = museum favourites">
+  <button id="go">Search</button>
+  <button id="base">Use base skin</button>
+</header>
+<div id="status"></div>
+<h3>Downloaded skins</h3>
+<div class="grid" id="local"></div>
+<h3>Winamp Skin Museum &mdash; skins.webamp.org</h3>
+<div class="grid" id="results"></div>
+<div style="text-align:center;padding:10px"><button id="more">Load more</button></div>
+<script>
+  const $ = (id) => document.getElementById(id);
+  let offset = 0, query = '';
+  const status = (t) => ($('status').textContent = t);
+  const pretty = (f) => (f || '').replace(/\.(wsz|zip)$/i, '').replace(/[_]+/g, ' ');
+
+  async function refreshLocal() {
+    const list = await bridge.localSkins();
+    $('local').innerHTML = '';
+    if (!list.length) $('local').innerHTML = '<div style="padding:0 10px;color:#888">None yet &mdash; click a skin below to download and apply it.</div>';
+    for (const s of list) {
+      const c = document.createElement('div'); c.className = 'card';
+      c.innerHTML = '<span></span>'; c.querySelector('span').textContent = s.name;
+      c.onclick = async () => { await bridge.applySkin({ url: s.url, name: s.name }); status('Applied: ' + s.name); };
+      $('local').appendChild(c);
+    }
+  }
+
+  async function search(reset) {
+    if (reset) { offset = 0; $('results').innerHTML = ''; query = $('q').value; }
+    status('Loading...');
+    try {
+      const r = await bridge.searchSkins({ query, offset, first: 24 });
+      for (const s of r.nodes) {
+        const c = document.createElement('div'); c.className = 'card'; c.title = s.filename;
+        const img = document.createElement('img'); img.loading = 'lazy'; img.src = s.screenshot_url;
+        const label = document.createElement('span'); label.textContent = pretty(s.filename);
+        c.append(img, label);
+        c.onclick = async () => {
+          status('Downloading ' + s.filename + '...');
+          try {
+            const local = await bridge.downloadSkin(s);
+            await bridge.applySkin({ url: local.url, name: local.name });
+            status('Applied: ' + local.name);
+            refreshLocal();
+          } catch (e) { status('Failed: ' + e.message); }
+        };
+        $('results').appendChild(c);
+      }
+      offset += r.nodes.length;
+      status(r.nodes.length ? (r.count ? `Showing ${offset} of ${r.count} skins` : `Showing ${offset} results`) : 'No more results.');
+    } catch (e) { status('Could not reach the Skin Museum: ' + e.message); }
+  }
+
+  $('go').onclick = () => search(true);
+  $('q').onkeydown = (e) => { if (e.key === 'Enter') search(true); };
+  $('more').onclick = () => search(false);
+  $('base').onclick = async () => { await bridge.applySkin(null); status('Applied the base skin'); };
+  refreshLocal(); search(true);
+</script>
+</body>
+</html>

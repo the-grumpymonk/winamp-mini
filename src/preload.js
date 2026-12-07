@@ -1,0 +1,28 @@
+// The only bridge between the web page and the system (Spotify, settings, skins).
+const { contextBridge, ipcRenderer } = require('electron');
+contextBridge.exposeInMainWorld('bridge', {
+  getSettings: () => ipcRenderer.invoke('settings:get'),
+  setSettings: (p) => ipcRenderer.invoke('settings:set', p),
+  spotify: (cmd, arg) => ipcRenderer.invoke('spotify:cmd', cmd, arg),
+  spotifyState: () => ipcRenderer.invoke('spotify:state'),
+  launchSpotify: () => ipcRenderer.invoke('spotify:launch'),
+  onSpotify: (cb) => ipcRenderer.on('spotify:state', (e, s) => cb(s)),
+  fit: (w, h) => ipcRenderer.invoke('window:fit', w, h),
+  close: () => ipcRenderer.invoke('window:close'),
+  minimize: () => ipcRenderer.invoke('window:minimize'),
+  openSkins: () => ipcRenderer.invoke('skins:open'),
+  openMusic: () => ipcRenderer.invoke('music:open'),
+  setSkinStyle: (st) => ipcRenderer.invoke('music:style', st),
+  localSkins: () => ipcRenderer.invoke('skins:local'),
+  searchSkins: (q) => ipcRenderer.invoke('skins:search', q),
+  downloadSkin: (s) => ipcRenderer.invoke('skins:download', s),
+  applySkin: (s) => ipcRenderer.invoke('skins:apply', s),
+  onApplySkin: (cb) => ipcRenderer.on('skins:apply', (e, s) => cb(s)),
+  onSkinList: (cb) => ipcRenderer.on('skins:list', (e, l) => cb(l)),
+  onVisualizerToggle: (cb) => ipcRenderer.on('visualizer:toggle', () => cb()),
+  visualizerChanged: (on) => ipcRenderer.invoke('visualizer:changed', on),
+  openVizPicker: () => ipcRenderer.invoke('viz:open'),
+  vizPublish: (s) => ipcRenderer.invoke('viz:publish', s),
+  onVizPull: (cb) => ipcRenderer.on('viz:pull', () => cb()),
+  onVizCmd: (cb) => ipcRenderer.on('viz:cmd', (e, c) => cb(c)),
+});

@@ -1,0 +1,29 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>winamp-mini</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #000; overflow: hidden; width: 100vw; height: 100vh; }
+  #app { position: absolute; inset: 0; }
+  /* Drag the whole OS window by any Webamp title bar... */
+  #webamp .draggable, #webamp #title-bar { -webkit-app-region: drag; }
+  /* ...except the little buttons on those bars, and every control below them. */
+  #webamp #title-bar > *, #webamp .gen-close, #webamp #equalizer-close, #webamp #equalizer-shade,
+  #webamp #playlist-close-button, #webamp #playlist-shade-button,
+  #webamp .window > :not(#title-bar):not(.draggable):not(.gen-top) { -webkit-app-region: no-drag; }
+  /* The track title opens the music browser. */
+  #webamp #marquee { cursor: pointer; }
+  /* Right-click menu on the Milkdrop window (preset picker). */
+  #viz-menu { position:fixed; z-index:9999; min-width:200px; padding:2px 0; background:linear-gradient(#5c5c78,#34344a); color:#e8e0b0;
+    border:1px solid; border-color:#7a7a9a #20202e #20202e #7a7a9a; font: 11px Tahoma, sans-serif; box-shadow:2px 2px 0 #000; }
+  #viz-menu .viz-menu-item { padding:2px 16px; white-space:nowrap; cursor:default; }
+  #viz-menu .viz-menu-item:hover { background:#0000c6; color:#fff; }
+  #viz-menu .viz-menu-sep { height:1px; margin:3px 8px; background:#20202e; border-top:1px solid #7a7a9a; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="../dist/renderer.bundle.js"></script>
+</body>
+</html>

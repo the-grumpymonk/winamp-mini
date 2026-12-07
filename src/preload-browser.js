@@ -1,0 +1,27 @@
+// Bridge for the music browser window (search / drill-down / queue).
+const { contextBridge, ipcRenderer } = require('electron');
+contextBridge.exposeInMainWorld('music', {
+  status: () => ipcRenderer.invoke('music:status'),
+  search: (q) => ipcRenderer.invoke('music:search', q),
+  artistAlbums: (id) => ipcRenderer.invoke('music:artistAlbums', id),
+  albumTracks: (id) => ipcRenderer.invoke('music:albumTracks', id),
+  queue: (uris) => ipcRenderer.invoke('music:queue', uris),
+  playNow: (uris) => ipcRenderer.invoke('music:playNow', uris),
+  similar: (name, limit) => ipcRenderer.invoke('music:similar', name, limit),
+  myPlaylists: () => ipcRenderer.invoke('music:myPlaylists'),
+  liked: () => ipcRenderer.invoke('music:liked'),
+  playlistTracks: (id) => ipcRenderer.invoke('music:playlistTracks', id),
+  playContext: (uri) => ipcRenderer.invoke('music:playContext', uri),
+  createPlaylist: (name, opts) => ipcRenderer.invoke('music:createPlaylist', name, opts),
+  updatePlaylist: (id, d) => ipcRenderer.invoke('music:updatePlaylist', id, d),
+  unfollowPlaylist: (id) => ipcRenderer.invoke('music:unfollowPlaylist', id),
+  removeFromPlaylist: (id, uris) => ipcRenderer.invoke('music:removeFromPlaylist', id, uris),
+  reorderPlaylist: (id, from, before) => ipcRenderer.invoke('music:reorderPlaylist', id, from, before),
+  addToPlaylist: (id, uris) => ipcRenderer.invoke('music:addToPlaylist', id, uris),
+  saveLiked: (uris) => ipcRenderer.invoke('music:saveLiked', uris),
+  login: () => ipcRenderer.invoke('music:login'),
+  logout: () => ipcRenderer.invoke('music:logout'),
+  close: () => ipcRenderer.invoke('music:close'),
+  onStyle: (cb) => ipcRenderer.on('music:style', (e, s) => cb(s)),
+  onFocusSearch: (cb) => ipcRenderer.on('music:focus', () => cb()),
+});

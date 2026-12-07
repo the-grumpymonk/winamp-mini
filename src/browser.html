@@ -1,0 +1,115 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Winamp Music Browser</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src https://*.scdn.co https://*.spotifycdn.com data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'">
+<style>
+  /* Colors come from the active Webamp skin's playlist colors (pledit.txt); these are the base-skin defaults. */
+  :root { --fg:#00ff00; --cur:#ffffff; --bg:#000000; --sel:#0000c6; --font:Arial;
+          --frame1:#3a3a52; --frame2:#20202e; --hi:#5a5a7a; --lo:#101018; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; background:var(--frame2); color:var(--fg); overflow:hidden;
+    font: 11px var(--font), "Tahoma", sans-serif; user-select:none; }
+  #frame { position:absolute; inset:0; display:flex; flex-direction:column; border:2px solid; border-color:var(--hi) var(--lo) var(--lo) var(--hi);
+    background:linear-gradient(var(--frame1), var(--frame2)); padding:0 6px 6px; }
+  #titlebar { height:16px; display:flex; align-items:center; gap:6px; -webkit-app-region:drag; margin:2px 0 4px; }
+  #titlebar .stripes { flex:1; height:8px; background:repeating-linear-gradient(transparent 0 1px, #c0b060 1px 2px, transparent 2px 3px); opacity:.6; }
+  #titlebar .t { color:#e8e0b0; letter-spacing:2px; font: bold 9px "Tahoma", sans-serif; text-transform:uppercase; }
+  #closeX { -webkit-app-region:no-drag; width:11px; height:11px; border:1px solid; border-color:var(--hi) var(--lo) var(--lo) var(--hi); background:var(--frame1);
+    color:#e8e0b0; font:bold 8px sans-serif; line-height:8px; text-align:center; cursor:pointer; padding:0; }
+  .row { display:flex; gap:4px; align-items:center; margin-bottom:4px; }
+  input[type=text] { flex:1; background:var(--bg); color:var(--fg); border:1px solid; border-color:var(--lo) var(--hi) var(--hi) var(--lo);
+    font:inherit; padding:3px 4px; outline:none; caret-color:var(--cur); }
+  button.w { background:linear-gradient(#5c5c78,#34344a); color:#e8e0b0; border:1px solid; border-color:var(--hi) var(--lo) var(--lo) var(--hi);
+    font: bold 10px "Tahoma", sans-serif; padding:3px 8px; cursor:pointer; white-space:nowrap; }
+  button.w:active { border-color:var(--lo) var(--hi) var(--hi) var(--lo); }
+  button.w:disabled { opacity:.45; cursor:default; }
+  button.spot { background:linear-gradient(#2fd366,#16893f); color:#000; }
+  #crumbs { color:var(--fg); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; flex:1; }
+  #crumbs a { color:var(--cur); cursor:pointer; text-decoration:underline; }
+  #list { flex:1; background:var(--bg); border:1px solid; border-color:var(--lo) var(--hi) var(--hi) var(--lo); overflow-y:auto; }
+  #list::-webkit-scrollbar { width:10px; } #list::-webkit-scrollbar-thumb { background:var(--frame1); border:1px solid var(--hi); }
+  .hdr { color:var(--cur); background:color-mix(in srgb, var(--fg) 15%, var(--bg)); padding:2px 4px; font-weight:bold; position:sticky; top:0; }
+  .item { display:flex; align-items:center; gap:6px; padding:1px 4px; height:20px; cursor:default; }
+  .item:hover { background:color-mix(in srgb, var(--sel) 45%, var(--bg)); }
+  .item.checked { background:var(--sel); color:var(--cur); }
+  .item input { margin:0; accent-color:var(--fg); width:12px; height:12px; }
+  .item img { width:16px; height:16px; image-rendering:pixelated; }
+  .item .tag { width:14px; text-align:center; color:var(--cur); }
+  .item .name { flex:0 1 auto; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .item .sub { flex:1; opacity:.65; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .item .dur { opacity:.8; }
+  .item .open { color:var(--cur); cursor:pointer; padding:0 4px; }
+  .item.drill .name { cursor:pointer; text-decoration: underline dotted; }
+  .msg { padding:12px; color:var(--fg); line-height:1.5; }
+  #status { height:16px; margin-top:4px; color:#e8e0b0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #status.err { color:#ff7070; }
+  #dlg, #picker { position:absolute; inset:0; background:rgba(0,0,0,.55); display:flex; align-items:center; justify-content:center; }
+  .pbox { width:340px; max-height:80%; display:flex; flex-direction:column; border:2px solid; border-color:var(--hi) var(--lo) var(--lo) var(--hi);
+    background:linear-gradient(var(--frame1), var(--frame2)); padding:0 6px 6px; }
+  .ptitle { height:16px; display:flex; align-items:center; gap:6px; margin:2px 0 4px; }
+  .ptitle .stripes { flex:1; height:8px; background:repeating-linear-gradient(transparent 0 1px, #c0b060 1px 2px, transparent 2px 3px); opacity:.6; }
+  .ptitle .t { color:#e8e0b0; letter-spacing:2px; font: bold 9px "Tahoma", sans-serif; text-transform:uppercase; }
+  #plist { flex:1; min-height:120px; overflow-y:auto; background:var(--bg); border:1px solid; border-color:var(--lo) var(--hi) var(--hi) var(--lo); }
+  #plist .item { cursor:pointer; }
+  .field { display:flex; flex-direction:column; gap:2px; margin-bottom:6px; color:#e8e0b0; }
+  .field input[type=text], .field textarea { background:var(--bg); color:var(--fg); border:1px solid; border-color:var(--lo) var(--hi) var(--hi) var(--lo); font:inherit; padding:3px 4px; outline:none; }
+  .field textarea { height:48px; resize:none; }
+  button.w.danger { background:linear-gradient(#a04040,#5a1c1c); }
+  #dlgBody label { color:#e8e0b0; }
+</style>
+</head>
+<body>
+<div id="frame">
+  <div id="titlebar"><span class="stripes"></span><span class="t">Winamp Music Browser</span><span class="stripes"></span><button id="closeX" title="Close (Esc)">x</button></div>
+  <div class="row">
+    <input id="q" type="text" placeholder="Search Spotify: artist, album or song..." autofocus>
+    <button class="w" id="goBtn">Search</button>
+    <button class="w" id="plBtn" title="Your playlists and Liked Songs">My Playlists</button>
+  </div>
+  <div class="row">
+    <button class="w" id="backBtn" disabled>&lt; Back</button>
+    <div id="crumbs"></div>
+    <button class="w spot" id="reloginBtn" style="display:none">Re-login to see your playlists</button>
+    <button class="w" id="allBtn" title="Check / uncheck everything shown">All</button>
+  </div>
+  <div class="row" id="manage" style="display:none">
+    <span id="manageLbl" style="color:#e8e0b0;flex:1"></span>
+    <button class="w" id="newPlBtn">New playlist</button>
+    <button class="w" id="editPlBtn" title="Rename / edit the ticked playlist">Edit</button>
+    <button class="w" id="delPlBtn" title="Delete the ticked playlists">Delete</button>
+    <button class="w" id="upBtn" title="Move the ticked track up">&#9650; Move up</button>
+    <button class="w" id="downBtn" title="Move the ticked track down">&#9660; Move down</button>
+    <button class="w" id="rmBtn" title="Remove ticked tracks from this playlist">Remove from playlist</button>
+  </div>
+  <div id="list"><div class="msg">Type an artist, album or song and press Enter.<br>Click an artist to see their albums, click an album to see its tracks.<br>Tick the boxes, then <b>Add to queue</b> or <b>Play now</b>.</div></div>
+  <div class="row" style="margin:4px 0 0">
+    <span id="count" style="flex:1;color:#e8e0b0">0 tracks checked</span>
+    <button class="w spot" id="loginBtn" style="display:none">Log in with Spotify</button>
+    <button class="w" id="clearBtn">Clear</button>
+    <button class="w" id="likeBtn" disabled title="Save ticked tracks to Liked Songs">&#9829; Like</button>
+    <button class="w" id="addPlBtn" disabled>Add to playlist</button>
+    <button class="w" id="queueBtn" disabled>Add to queue</button>
+    <button class="w" id="playBtn" disabled>Play now</button>
+  </div>
+  <div id="status"></div>
+  <div id="dlg" class="overlay" style="display:none">
+    <div class="pbox">
+      <div class="ptitle"><span class="stripes"></span><span class="t" id="dlgTitle"></span><span class="stripes"></span></div>
+      <div id="dlgBody" class="msg" style="background:var(--bg);border:1px solid;border-color:var(--lo) var(--hi) var(--hi) var(--lo);max-height:260px;overflow:auto"></div>
+      <div class="row" style="justify-content:flex-end;margin:4px 0 0"><button class="w" id="dlgOk">OK</button><button class="w" id="dlgCancel">Cancel</button></div>
+    </div>
+  </div>
+  <div id="picker" style="display:none">
+    <div class="pbox">
+      <div id="titlebar2" class="ptitle"><span class="stripes"></span><span class="t">Add to playlist</span><span class="stripes"></span></div>
+      <div class="row"><input id="newName" type="text" placeholder="New playlist..."><button class="w" id="newBtn">Create + add</button></div>
+      <div id="plist"></div>
+      <div class="row" style="justify-content:flex-end;margin:4px 0 0"><button class="w" id="pCancel">Cancel</button></div>
+    </div>
+  </div>
+</div>
+<script src="browser.js"></script>
+</body>
+</html>
