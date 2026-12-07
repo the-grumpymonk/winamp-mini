@@ -5,6 +5,7 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const { execFile, execFileSync } = require('child_process');
+const nodeNet = require('node:net');
 const { Spotify } = require('./mpris');
 const { AutoHide } = require('./autohide');
 const { ClickWatcher } = require('./clicks');
@@ -49,6 +50,117 @@ const TOGGLE_VIS = process.argv.includes('--toggle-visualizer');
 function notify(msg) {
   execFile('bash', ['-lc', `omarchy-notification-send -u low ${JSON.stringify(msg)} 2>/dev/null || notify-send ${JSON.stringify(msg)}`]);
 }
+
+// Chromium's single-instance socket lives under /tmp/scoped_dir* and can be
+// deleted while this process is still running (for example by a /tmp cleaner).
+// A later launch then thinks nothing is running and starts a second copy.
+// Keep Electron's lock, and also hold a socket in XDG_RUNTIME_DIR.
+const RUNTIME_DIR = process.env.XDG_RUNTIME_DIR || path.join(os.tmpdir(), `winamp-mini-${process.getuid()}`);
+const INSTANCE_SOCK = path.join(RUNTIME_DIR, 'winamp-mini.sock');
+let instanceServer = null;
+
+function focusMainWindow() {
+  if (win && !win.isDestroyed()) {
+    if (typeof win.isMinimized === 'function' && win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+  }
+  if (autoHide) autoHide.requestShow();
+}
+
+function handleSecondInstanceArgv(argv) {
+  if (argv.includes('--toggle-autohide')) {
+    const on = settings.autoHide === false; // flip
+    saveSettings({ autoHide: on });
+    if (autoHide) autoHide.setEnabled(on);
+    notify('Mini player auto-hide: ' + (on ? 'ON' : 'OFF'));
+    log('autohide toggled', on);
+    return;
+  }
+  if (argv.includes('--toggle-visualizer')) {
+    if (win && !win.isDestroyed()) win.webContents.send('visualizer:toggle');
+    else {
+      const on = settings.milkdropOpen === false;
+      saveSettings({ milkdropOpen: on });
+      notify('Mini player visualizer: ' + (on ? 'ON' : 'OFF'));
+    }
+    log('visualizer toggle');
+    return;
+  }
+  if (argv.includes('--browser')) { openMusicBrowser(); return; }
+  if (argv.includes('--viz-picker')) { openVizPicker(); return; }
+  {
+    const typeArg = argv.find((a) => typeof a === 'string' && a.startsWith('--viz-type='));
+    if (typeArg) {
+      const type = typeArg.split('=')[1];
+      if (win && !win.isDestroyed()) win.webContents.send('viz:cmd', { op: 'type', type });
+      openVizPicker();
+      return;
+    }
+  }
+  log('second instance: focusing existing window');
+  focusMainWindow();
+}
+
+function connectInstanceSocket() {
+  return new Promise((resolve, reject) => {
+    const c = nodeNet.createConnection(INSTANCE_SOCK);
+    c.setTimeout(800);
+    c.once('connect', () => resolve(c));
+    c.once('error', reject);
+    c.once('timeout', () => { c.destroy(); reject(new Error('timeout')); });
+  });
+}
+
+async function sendToExistingInstance(argv) {
+  const c = await connectInstanceSocket();
+  await new Promise((resolve, reject) => {
+    c.end(JSON.stringify({ argv }), (err) => (err ? reject(err) : resolve()));
+  });
+}
+
+function releaseInstanceSocket() {
+  if (instanceServer) {
+    try { instanceServer.close(); } catch { /* already closed */ }
+    instanceServer = null;
+  }
+  try { if (fs.existsSync(INSTANCE_SOCK)) fs.unlinkSync(INSTANCE_SOCK); } catch { /* ignore */ }
+}
+
+async function listenForSecondInstances() {
+  if (fs.existsSync(INSTANCE_SOCK)) {
+    try {
+      const c = await connectInstanceSocket();
+      c.end();
+      return false;
+    } catch {
+      try { fs.unlinkSync(INSTANCE_SOCK); } catch { /* stale socket */ }
+    }
+  }
+  return new Promise((resolve, reject) => {
+    const server = nodeNet.createServer((sock) => {
+      let buf = '';
+      sock.setEncoding('utf8');
+      sock.on('data', (d) => { buf += d; });
+      sock.on('end', () => {
+        try {
+          const msg = JSON.parse(buf);
+          if (msg && Array.isArray(msg.argv)) handleSecondInstanceArgv(msg.argv);
+        } catch (e) { log('instance socket:', e.message); }
+      });
+    });
+    server.on('error', (err) => {
+      if (err.code === 'EADDRINUSE') resolve(false);
+      else reject(err);
+    });
+    server.listen({ path: INSTANCE_SOCK }, () => {
+      instanceServer = server;
+      log('instance socket listening', INSTANCE_SOCK);
+      resolve(true);
+    });
+  });
+}
+
 if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
 if (TOGGLE || TOGGLE_VIS) {
   // Player isn't running: just flip the saved setting and exit.
@@ -201,6 +313,18 @@ async function museumQuery(query, variables) {
 }
 
 app.whenReady().then(async () => {
+  // Electron's lock can go stale; this socket in XDG_RUNTIME_DIR is the backup.
+  try {
+    if (!await listenForSecondInstances()) {
+      try { await sendToExistingInstance(process.argv); }
+      catch (e) { log('notify existing instance:', e.message); }
+      app.quit();
+      return;
+    }
+  } catch (e) {
+    log('instance socket failed:', e.message);
+  }
+
   // Media (microphone) permission is needed for the visualizer's audio monitor.
   session.defaultSession.setPermissionRequestHandler((wc, perm, cb) => cb(perm === 'media'));
   session.defaultSession.setPermissionCheckHandler((wc, perm) => perm === 'media');
@@ -336,36 +460,8 @@ app.whenReady().then(async () => {
   autoHide.start();
 });
 
-app.on('second-instance', (e, argv) => {
-  if (argv.includes('--toggle-autohide')) {
-    const on = settings.autoHide === false; // flip
-    saveSettings({ autoHide: on });
-    if (autoHide) autoHide.setEnabled(on);
-    notify('Mini player auto-hide: ' + (on ? 'ON' : 'OFF'));
-    log('autohide toggled', on);
-    return;
-  }
-  if (argv.includes('--toggle-visualizer')) {
-    if (win && !win.isDestroyed()) win.webContents.send('visualizer:toggle');
-    else {
-      const on = settings.milkdropOpen === false;
-      saveSettings({ milkdropOpen: on });
-      notify('Mini player visualizer: ' + (on ? 'ON' : 'OFF'));
-    }
-    log('visualizer toggle');
-    return;
-  }
-  if (argv.includes('--browser')) { openMusicBrowser(); return; }
-  if (argv.includes('--viz-picker')) { openVizPicker(); return; }
-  {
-    const typeArg = argv.find((a) => typeof a === 'string' && a.startsWith('--viz-type='));
-    if (typeArg) {
-      const type = typeArg.split('=')[1];
-      if (win && !win.isDestroyed()) win.webContents.send('viz:cmd', { op: 'type', type });
-      openVizPicker();
-      return;
-    }
-  }
-  if (win) { win.show(); win.focus(); }
+app.on('second-instance', (e, argv) => handleSecondInstanceArgv(argv));
+app.on('will-quit', () => {
+  releaseInstanceSocket();
+  if (autoHide) { autoHide.stop(); if (autoHide.clicks) autoHide.clicks.stop(); }
 });
-app.on('will-quit', () => { if (autoHide) { autoHide.stop(); if (autoHide.clicks) autoHide.clicks.stop(); } });
